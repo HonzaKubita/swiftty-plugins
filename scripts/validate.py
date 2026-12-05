@@ -4,18 +4,24 @@
     scripts/validate.py            check the plugins and that index.json matches them
     scripts/validate.py --write    also rewrite index.json from the plugins
 
-Needs only Python 3 and /bin/sh. Exits 1 and prints every problem when something is wrong.
+Needs Python 3. With Node.js on the PATH each plugin is also loaded and its commands, options,
+sources and hints are checked; without it only the file's text is checked, and a note says so.
+Exits 1 and prints every problem when something is wrong.
 """
 import json
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAME = re.compile(r"^[a-z0-9_-]+$")
 BUILT_IN = {"core", "git", "conda"}
-TINTS = {"secondary", "accent", "red", "orange", "yellow", "green", "blue", "purple"}
+META = ("id", "name", "summary", "symbol")
+CALL = re.compile(r"\bswiftty\s*\.\s*plugin\s*\(")
+# `  name: "Homebrew",` on a line of its own, as the index needs it.
+META_LINE = re.compile(r"""^[ \t]*(id|name|summary|symbol)[ \t]*:[ \t]*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')[ \t]*,?[ \t]*$""", re.M)
 problems = []
 
 
@@ -23,140 +29,241 @@ def problem(where, what):
     problems.append(f"{where}: {what}")
 
 
-def known(obj, allowed, where):
-    for key in obj:
-        if key not in allowed:
-            problem(where, f'unknown key "{key}" (allowed: {", ".join(sorted(allowed))})')
+def without_comments(source):
+    """The source with // and /* */ comments blanked out, strings left alone."""
+    pattern = re.compile(r"""("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|//[^\n]*|/\*.*?\*/""", re.S)
+    return pattern.sub(lambda m: m.group(1) or re.sub(r"[^\n]", " ", m.group(0)), source)
 
 
-def probe_key(name, plugin):
-    """A probe named in the file, or "other.probe" for another plugin's."""
-    return name if "." in name else f'{plugin["id"]}.{name}'
+def literal(text):
+    """The value of a JavaScript string literal with no escapes JSON doesn't have."""
+    if text[0] == "'":
+        text = '"' + text[1:-1].replace("\\'", "'").replace('"', '\\"') + '"'
+    return json.loads(text)
 
 
-def check_source(source, plugin, where):
-    if isinstance(source, str):
-        if source not in ("files", "directories", "folders"):
-            problem(where, f'unknown source "{source}" (use "files", "directories", {{"values": […]}} or {{"probe": "name"}})')
-        return
-    if not isinstance(source, dict):
-        problem(where, "a source is a string or an object")
-        return
-    known(source, {"values", "probe", "symbol"}, where)
-    if "values" in source:
-        if not isinstance(source["values"], list) or not all(isinstance(v, str) for v in source["values"]):
-            problem(where, '"values" is a list of strings')
-    elif "probe" in source:
-        name = source["probe"]
-        if "." not in name and name not in plugin.get("probes", {}):
-            problem(where, f'no probe called "{name}" in this plugin')
-    else:
-        problem(where, 'a source needs "values" or "probe"')
-
-
-def check_hint(hint, where):
-    if isinstance(hint, str):
-        return
-    if not isinstance(hint, dict) or not isinstance(hint.get("name"), str) or not hint["name"]:
-        problem(where, 'a hint is "name" or { "name": …, "summary": …, "optional": …, "repeats": …, "symbol": … }')
-        return
-    known(hint, {"name", "summary", "optional", "repeats", "symbol"}, where)
-    for flag in ("optional", "repeats"):
-        if flag in hint and not isinstance(hint[flag], bool):
-            problem(where, f'"{flag}" is true or false')
-    if hint.get("summary", "x").endswith("."):
-        problem(where, "a hint's summary has no full stop at the end")
-
-
-def check_command(command, plugin, where):
-    if not isinstance(command, dict) or not isinstance(command.get("name"), str) or not command["name"]:
-        problem(where, 'a command needs a "name"')
-        return
-    where = f'{where} "{command["name"]}"'
-    known(command, {"name", "summary", "aliases", "subcommands", "options", "arguments", "hints"}, where)
-    for i, option in enumerate(command.get("options", [])):
-        here = f"{where} option {i + 1}"
-        names = option.get("names") if isinstance(option, dict) else None
-        if not isinstance(names, list) or not names or not all(isinstance(n, str) and n.startswith("-") for n in names):
-            problem(here, '"names" is a list of spellings that start with "-"')
-            continue
-        known(option, {"names", "summary", "argument", "hint"}, here)
-        if "argument" in option:
-            check_source(option["argument"], plugin, here)
-    for i, source in enumerate(command.get("arguments") or []):
-        check_source(source, plugin, f"{where} argument {i + 1}")
-    hints = command.get("hints", [])
-    for i, hint in enumerate(hints):
-        check_hint(hint, f"{where} hint {i + 1}")
-        if isinstance(hint, dict) and hint.get("repeats") and i != len(hints) - 1:
-            problem(f"{where} hint {i + 1}", "only the last hint can repeat")
-    for sub in command.get("subcommands", []):
-        check_command(sub, plugin, where)
-
-
-def check_plugin(path):
+def check_text(path):
+    """What can be told from the file's text: one swiftty.plugin call and the index's fields."""
     where = path.name
     try:
-        plugin = json.loads(path.read_text())
-    except json.JSONDecodeError as error:
-        problem(where, f"not valid JSON: {error}")
+        source = without_comments(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError:
+        problem(where, "not UTF-8 text")
         return None
-    if not isinstance(plugin, dict) or not isinstance(plugin.get("id"), str):
-        problem(where, 'missing "id"')
+    calls = list(CALL.finditer(source))
+    if len(calls) != 1:
+        problem(where, "the file never calls swiftty.plugin({ … })" if not calls
+                else f"swiftty.plugin is called {len(calls)} times; a file is one plugin")
         return None
-    known(plugin, {"id", "name", "summary", "symbol", "probes", "pills", "commands"}, where)
-    if not NAME.match(plugin["id"]):
+    meta = {}
+    for found in META_LINE.finditer(source, calls[0].end()):
+        try:
+            meta.setdefault(found.group(1), literal(found.group(2)))
+        except json.JSONDecodeError:
+            problem(where, f'"{found.group(1)}" must be a plain string')
+    for key in META:
+        if not meta.get(key):
+            problem(where, f'"{key}" is needed, as a plain string on a line of its own (  {key}: "…",), so the plugin can be listed')
+    plugin_id = meta.get("id")
+    if not plugin_id:
+        return None
+    if not NAME.match(plugin_id):
         problem(where, '"id" must be lowercase letters, digits, - or _')
-    if plugin["id"] in BUILT_IN:
-        problem(where, f'"{plugin["id"]}" is the id of a plugin built into Swiftty')
-    if path.stem != plugin["id"]:
-        problem(where, f'the file must be called {plugin["id"]}.json, after its id')
-    for key in ("name", "summary", "symbol"):
-        if not isinstance(plugin.get(key), str) or not plugin[key]:
-            problem(where, f'"{key}" is needed here, so the plugin can be listed')
-    for name, script in plugin.get("probes", {}).items():
-        if not NAME.match(name):
-            problem(where, f'probe name "{name}" must be lowercase letters, digits, - or _')
-        check = subprocess.run(["/bin/sh", "-n", "-c", script], capture_output=True, text=True)
-        if check.returncode != 0:
-            problem(where, f'probe "{name}" is not valid sh: {check.stderr.strip()}')
-    for i, pill in enumerate(plugin.get("pills", [])):
-        here = f"{where} pill {i + 1}"
-        if not isinstance(pill, dict) or not isinstance(pill.get("text"), str):
-            problem(here, 'a pill needs "text"')
-            continue
-        known(pill, {"id", "symbol", "text", "tint", "help", "when"}, here)
-        if "tint" in pill and pill["tint"] not in TINTS:
-            problem(here, f'unknown tint "{pill["tint"]}"')
-        used = re.findall(r"\{([^}]*)\}", pill["text"] + pill.get("help", "")) + ([pill["when"]] if "when" in pill else [])
-        if not used:
-            problem(here, 'a pill must depend on something: use {probe} or {$VARIABLE} in "text", or add "when"')
-        for name in used:
-            if name.startswith("$"):
-                if not re.match(r"^\$[A-Za-z_][A-Za-z0-9_]*$", name):
-                    problem(here, f'"{name}" is not a variable name')
-            elif "." not in name and name not in plugin.get("probes", {}):
-                problem(here, f'no probe called "{name}" in this plugin')
-    for command in plugin.get("commands", []):
-        check_command(command, plugin, f"{where} command")
-    return plugin
+    if plugin_id in BUILT_IN:
+        problem(where, f'"{plugin_id}" is the id of a plugin built into Swiftty')
+    if path.stem != plugin_id:
+        problem(where, f"the file must be called {plugin_id}.js, after its id")
+    return meta if all(meta.get(key) for key in META) else None
+
+
+# Loads each plugin as Swiftty does (a context with nothing in it but `swiftty` and `console`)
+# and checks what it defines. Prints {"file": {"problems": […], "meta": {…}}}.
+LOADER = r"""
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const TINTS = ["accent", "red", "orange", "yellow", "green", "blue", "purple"];
+const KINDS = ["command", "subcommand", "option", "file", "folder", "branch", "environment", "value"];
+const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const isText = v => typeof v === "string" && v !== "";
+
+function check(file) {
+  const problems = [], problem = (where, what) => { problems.push(where ? `${where}: ${what}` : what); };
+  const known = (object, allowed, where) => {
+    for (const key of Object.keys(object)) {
+      if (!allowed.includes(key)) problem(where, `unknown key "${key}" (allowed: ${allowed.join(", ")})`);
+    }
+  };
+  const definitions = [];
+  const swiftty = {
+    plugin: definition => { definitions.push(definition); },
+    lines: text => String(text == null ? "" : text).split("\n").map(line => line.trim()).filter(Boolean),
+  };
+  try {
+    vm.runInNewContext(fs.readFileSync(file, "utf8"), { swiftty, console: { log() {} } }, { filename: path.basename(file), timeout: 2000 });
+  } catch (error) {
+    const at = new RegExp(path.basename(file).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ":(\\d+)").exec(String(error.stack || ""));
+    return { problems: [`doesn't load: ${error.message}${at ? ` (line ${at[1]})` : ""}`] };
+  }
+  if (definitions.length !== 1) {
+    return { problems: [definitions.length ? "swiftty.plugin is called more than once; a file is one plugin" : "the file never calls swiftty.plugin({ … })"] };
+  }
+  const plugin = definitions[0];
+  if (!isObject(plugin)) return { problems: ["swiftty.plugin takes an object"] };
+  known(plugin, ["id", "name", "summary", "symbol", "state", "pills", "commands"], "");
+  for (const key of ["id", "name", "summary", "symbol"]) if (!isText(plugin[key])) problem("", `"${key}" is needed, as a string`);
+  for (const key of ["state", "pills"]) {
+    if (key in plugin && typeof plugin[key] !== "function") problem("", `"${key}" must be a function`);
+  }
+  if (typeof plugin.pills === "function" && plugin.pills.constructor.name === "AsyncFunction") {
+    problem("", '"pills" can\'t be async: gather what it needs in "state"');
+  }
+
+  function source(value, where) {
+    if (typeof value === "string") {
+      if (!["files", "directories", "folders"].includes(value)) {
+        problem(where, `unknown source "${value}" (use "files", "directories", a list of words or a function)`);
+      }
+    } else if (Array.isArray(value)) {
+      for (const row of value) {
+        if (typeof row === "string") continue;
+        if (!isObject(row) || !isText(row.text)) problem(where, "a row is a word or { text, detail, kind, symbol }");
+        else known(row, ["text", "detail", "kind", "symbol"], where);
+      }
+    } else if (typeof value === "function") {
+      // Its values are only known in a tab.
+    } else if (isObject(value)) {
+      known(value, ["values", "kind", "symbol"], where);
+      if (Array.isArray(value.values)) source(value.values, where);
+      else if (typeof value.values !== "function") problem(where, 'a source needs "values" (a list or a function)');
+      if ("kind" in value && !KINDS.includes(value.kind)) problem(where, `unknown kind "${value.kind}" (one of ${KINDS.join(", ")})`);
+    } else {
+      problem(where, 'a source is "files", "directories", a list, a function or { values, kind, symbol }');
+    }
+  }
+
+  function summary(object, where) {
+    if (object.summary === undefined) return;
+    if (typeof object.summary !== "string") problem(where, '"summary" is a string');
+    else if (/[^.]\.$/.test(object.summary)) problem(where, "a summary has no full stop at the end");
+  }
+
+  function command(spec, where) {
+    if (!isObject(spec) || !isText(spec.name)) { problem(where, 'a command needs a "name"'); return; }
+    where = `${where} "${spec.name}"`;
+    known(spec, ["name", "summary", "aliases", "subcommands", "options", "arguments", "hints"], where);
+    summary(spec, where);
+    if ("aliases" in spec && !(Array.isArray(spec.aliases) && spec.aliases.every(isText))) problem(where, '"aliases" is a list of strings');
+    for (const key of ["subcommands", "options", "arguments", "hints"]) {
+      if (key in spec && !Array.isArray(spec[key])) problem(where, `"${key}" must be a list`);
+    }
+    const list = key => (Array.isArray(spec[key]) ? spec[key] : []);
+    list("options").forEach((option, i) => {
+      const here = `${where} option ${i + 1}`;
+      if (typeof option === "string") {
+        if (!option.startsWith("-")) problem(here, 'an option starts with "-"');
+        return;
+      }
+      if (!isObject(option) || !Array.isArray(option.names) || !option.names.length ||
+          !option.names.every(name => typeof name === "string" && name.startsWith("-"))) {
+        problem(here, '"names" is a list of spellings that start with "-"');
+        return;
+      }
+      known(option, ["names", "summary", "argument", "hint"], here);
+      summary(option, here);
+      if ("argument" in option) source(option.argument, here);
+      if ("hint" in option && !isText(option.hint)) problem(here, '"hint" is a string');
+    });
+    list("arguments").forEach((value, i) => source(value, `${where} argument ${i + 1}`));
+    const hints = list("hints");
+    hints.forEach((hint, i) => {
+      const here = `${where} hint ${i + 1}`;
+      if (isText(hint)) return;
+      if (!isObject(hint) || !isText(hint.name)) { problem(here, 'a hint is "name" or { name, summary, optional, repeats, symbol }'); return; }
+      known(hint, ["name", "summary", "optional", "repeats", "symbol"], here);
+      summary(hint, here);
+      for (const flag of ["optional", "repeats"]) {
+        if (flag in hint && typeof hint[flag] !== "boolean") problem(here, `"${flag}" is true or false`);
+      }
+      if (hint.repeats && i !== hints.length - 1) problem(here, "only the last hint can repeat");
+    });
+    list("subcommands").forEach(sub => command(sub, where));
+  }
+
+  if ("commands" in plugin && !Array.isArray(plugin.commands)) problem("", '"commands" must be a list');
+  else (plugin.commands || []).forEach(spec => command(spec, "command"));
+
+  // The pills of a tab where nothing is going on: there should be none, and making them may not fail.
+  if (typeof plugin.pills === "function") {
+    const tab = { cwd: "/", home: "/", env: {}, lastExit: null, isLocal: true, host: "This Mac",
+                  resolve: p => p, abbreviate: p => p };
+    try {
+      const pills = plugin.pills(tab, null);
+      if (!Array.isArray(pills)) problem("pills", "must return a list, also when the state is null");
+      else {
+        pills.forEach((pill, i) => {
+          if (!isObject(pill)) { problem(`pill ${i + 1}`, "a pill is { text, symbol, tint, help, id, shrinks }"); return; }
+          known(pill, ["text", "symbol", "tint", "help", "id", "shrinks"], `pill ${i + 1}`);
+          if ("tint" in pill && !TINTS.includes(pill.tint)) problem(`pill ${i + 1}`, `unknown tint "${pill.tint}"`);
+        });
+        if (pills.some(pill => isObject(pill) && pill.text)) {
+          problem("pills", "a pill shows with no state and no variables set; a pill that is always there is noise");
+        }
+      }
+    } catch (error) {
+      problem("pills", `fails when the state is null: ${error.message}`);
+    }
+  }
+  return { problems, meta: { id: plugin.id, name: plugin.name, summary: plugin.summary, symbol: plugin.symbol } };
+}
+
+const results = {};
+for (const file of process.argv.slice(1)) results[path.basename(file)] = check(file);
+process.stdout.write(JSON.stringify(results));
+"""
+
+
+def check_loaded(paths, metas):
+    """Load the plugins in Node.js, when there is one, and check what they define."""
+    node = shutil.which("node")
+    if not node:
+        return False
+    run = subprocess.run([node, "-e", LOADER, "--", *map(str, paths)], capture_output=True, text=True)
+    if run.returncode != 0:
+        problem("validate.py", f"the check in Node.js failed: {run.stderr.strip()}")
+        return True
+    for name, result in json.loads(run.stdout).items():
+        for what in result["problems"]:
+            problem(name, what)
+        loaded, read = result.get("meta"), metas.get(name)
+        if loaded and read:
+            for key in META:
+                if loaded.get(key) != read[key]:
+                    problem(name, f'"{key}" must be a plain string on a line of its own: the index would say '
+                                  f'{json.dumps(read[key])}, the plugin says {json.dumps(loaded.get(key))}')
+    return True
 
 
 def main():
-    plugins = [p for p in (check_plugin(path) for path in sorted((ROOT / "plugins").glob("*.json"))) if p]
+    folder = ROOT / "plugins"
+    paths = sorted(folder.glob("*.js"))
+    for stray in sorted(p for p in folder.iterdir() if p.suffix != ".js" and not p.name.startswith(".")):
+        problem(stray.name, "plugins/ holds only <id>.js files")
+    metas = {path.name: check_text(path) for path in paths}
+    loaded = check_loaded(paths, metas)
+    plugins = [meta for meta in metas.values() if meta]
     index = {"version": 1, "plugins": [
-        {"id": p["id"], "name": p.get("name", p["id"]), "summary": p.get("summary", ""),
-         "symbol": p.get("symbol", "puzzlepiece.extension"), "file": f'plugins/{p["id"]}.json'}
+        {"id": p["id"], "name": p["name"], "summary": p["summary"], "symbol": p["symbol"], "file": f'plugins/{p["id"]}.js'}
         for p in plugins]}
     text = json.dumps(index, indent=2, ensure_ascii=False) + "\n"
     target = ROOT / "index.json"
     if "--write" in sys.argv and not problems:
-        target.write_text(text)
-    elif not target.exists() or target.read_text() != text:
+        target.write_text(text, encoding="utf-8")
+    elif not target.exists() or target.read_text(encoding="utf-8") != text:
         problem("index.json", "out of date: run scripts/validate.py --write")
     if problems:
         print("\n".join(problems))
         sys.exit(1)
+    if not loaded:
+        print("Node.js isn't installed: the plugins were not loaded, only their text was checked.")
     print(f"{len(plugins)} plugins are fine.")
 
 

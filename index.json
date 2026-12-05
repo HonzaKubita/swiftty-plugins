@@ -6,42 +6,42 @@
       "name": "Homebrew",
       "summary": "Completions and argument hints for brew.",
       "symbol": "mug",
-      "file": "plugins/brew.json"
+      "file": "plugins/brew.js"
     },
     {
       "id": "cargo",
       "name": "Cargo",
       "summary": "Shows the Rust crate a folder holds, with completions for cargo.",
       "symbol": "shippingbox.fill",
-      "file": "plugins/cargo.json"
+      "file": "plugins/cargo.js"
     },
     {
       "id": "docker",
       "name": "Docker",
       "summary": "Completions and argument hints for docker, and a pill in folders with a Compose file.",
       "symbol": "cube.box",
-      "file": "plugins/docker.json"
+      "file": "plugins/docker.js"
     },
     {
       "id": "make",
       "name": "make",
       "summary": "Completes the targets of the Makefile in the folder.",
       "symbol": "hammer",
-      "file": "plugins/make.json"
+      "file": "plugins/make.js"
     },
     {
       "id": "npm",
       "name": "npm",
       "summary": "Shows the package a folder holds and completes its scripts.",
       "symbol": "shippingbox",
-      "file": "plugins/npm.json"
+      "file": "plugins/npm.js"
     },
     {
       "id": "venv",
       "name": "Python venv",
       "summary": "Shows the active Python virtual environment.",
       "symbol": "leaf",
-      "file": "plugins/venv.json"
+      "file": "plugins/venv.js"
     }
   ]
 }
