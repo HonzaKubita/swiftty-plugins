@@ -1,0 +1,202 @@
+{
+  "id": "brew",
+  "name": "Homebrew",
+  "summary": "Completions and argument hints for brew.",
+  "symbol": "mug",
+  "commands": [
+    {
+      "name": "brew",
+      "summary": "The package manager for macOS",
+      "subcommands": [
+        {
+          "name": "install",
+          "summary": "Install a formula or app",
+          "options": [
+            {
+              "names": [
+                "--cask"
+              ],
+              "summary": "An app"
+            }
+          ],
+          "arguments": [],
+          "hints": [
+            {
+              "name": "formula",
+              "summary": "What to install",
+              "repeats": true
+            }
+          ]
+        },
+        {
+          "name": "uninstall",
+          "summary": "Remove a formula or app",
+          "aliases": [
+            "remove",
+            "rm"
+          ],
+          "options": [
+            {
+              "names": [
+                "--cask"
+              ],
+              "summary": "An app"
+            }
+          ],
+          "arguments": [],
+          "hints": [
+            {
+              "name": "formula",
+              "summary": "What to remove",
+              "repeats": true
+            }
+          ]
+        },
+        {
+          "name": "upgrade",
+          "summary": "Upgrade what is installed",
+          "arguments": [],
+          "hints": [
+            {
+              "name": "formula",
+              "summary": "Leave out to upgrade everything",
+              "optional": true,
+              "repeats": true
+            }
+          ]
+        },
+        {
+          "name": "update",
+          "summary": "Fetch the newest list of formulae",
+          "arguments": []
+        },
+        {
+          "name": "search",
+          "summary": "Search for formulae and apps",
+          "arguments": [],
+          "hints": [
+            {
+              "name": "text",
+              "summary": "Part of a name"
+            }
+          ]
+        },
+        {
+          "name": "info",
+          "summary": "Describe a formula",
+          "arguments": [],
+          "hints": [
+            {
+              "name": "formula",
+              "summary": "Which one"
+            }
+          ]
+        },
+        {
+          "name": "list",
+          "summary": "List what is installed",
+          "aliases": [
+            "ls"
+          ],
+          "options": [
+            {
+              "names": [
+                "--cask"
+              ],
+              "summary": "Only apps"
+            },
+            {
+              "names": [
+                "--versions"
+              ],
+              "summary": "With versions"
+            }
+          ],
+          "arguments": []
+        },
+        {
+          "name": "outdated",
+          "summary": "List what has a newer version",
+          "arguments": []
+        },
+        {
+          "name": "cleanup",
+          "summary": "Remove old versions",
+          "arguments": []
+        },
+        {
+          "name": "doctor",
+          "summary": "Check the installation for problems",
+          "arguments": []
+        },
+        {
+          "name": "services",
+          "summary": "Manage background services",
+          "subcommands": [
+            {
+              "name": "list",
+              "summary": "List services",
+              "arguments": []
+            },
+            {
+              "name": "start",
+              "summary": "Start a service now and at login",
+              "arguments": [],
+              "hints": [
+                {
+                  "name": "formula",
+                  "summary": "Which service"
+                }
+              ]
+            },
+            {
+              "name": "stop",
+              "summary": "Stop a service",
+              "arguments": [],
+              "hints": [
+                {
+                  "name": "formula",
+                  "summary": "Which service"
+                }
+              ]
+            },
+            {
+              "name": "restart",
+              "summary": "Restart a service",
+              "arguments": [],
+              "hints": [
+                {
+                  "name": "formula",
+                  "summary": "Which service"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "tap",
+          "summary": "Add a repository of formulae",
+          "arguments": [],
+          "hints": [
+            {
+              "name": "user/repo",
+              "summary": "Which tap"
+            }
+          ]
+        },
+        {
+          "name": "pin",
+          "summary": "Keep a formula at its version",
+          "arguments": [],
+          "hints": [
+            {
+              "name": "formula",
+              "summary": "Which one",
+              "repeats": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

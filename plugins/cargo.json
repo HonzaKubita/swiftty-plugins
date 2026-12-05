@@ -1,0 +1,302 @@
+{
+  "id": "cargo",
+  "name": "Cargo",
+  "summary": "Shows the Rust crate a folder holds, with completions for cargo.",
+  "symbol": "shippingbox.fill",
+  "probes": {
+    "crate": "[ -f Cargo.toml ] && sed -n '/^\\[package\\]/,/^\\[/s/^name *= *\"\\([^\"]*\\)\".*/\\1/p' Cargo.toml | head -n 1"
+  },
+  "pills": [
+    {
+      "symbol": "shippingbox.fill",
+      "text": "{crate}",
+      "tint": "orange",
+      "help": "Rust crate {crate}"
+    }
+  ],
+  "commands": [
+    {
+      "name": "cargo",
+      "summary": "Rust's build tool and package manager",
+      "subcommands": [
+        {
+          "name": "build",
+          "summary": "Compile the crate",
+          "aliases": [
+            "b"
+          ],
+          "options": [
+            {
+              "names": [
+                "-r",
+                "--release"
+              ],
+              "summary": "With optimizations"
+            },
+            {
+              "names": [
+                "-p",
+                "--package"
+              ],
+              "summary": "Only this package",
+              "hint": "package"
+            }
+          ],
+          "arguments": []
+        },
+        {
+          "name": "run",
+          "summary": "Build and run",
+          "aliases": [
+            "r"
+          ],
+          "options": [
+            {
+              "names": [
+                "-r",
+                "--release"
+              ],
+              "summary": "With optimizations"
+            },
+            {
+              "names": [
+                "--bin"
+              ],
+              "summary": "Which binary",
+              "hint": "name"
+            },
+            {
+              "names": [
+                "--example"
+              ],
+              "summary": "Which example",
+              "hint": "name"
+            }
+          ],
+          "arguments": [],
+          "hints": [
+            {
+              "name": "argument",
+              "summary": "Passed to the program, after --",
+              "optional": true,
+              "repeats": true
+            }
+          ]
+        },
+        {
+          "name": "test",
+          "summary": "Run the tests",
+          "aliases": [
+            "t"
+          ],
+          "options": [
+            {
+              "names": [
+                "-p",
+                "--package"
+              ],
+              "summary": "Only this package",
+              "hint": "package"
+            },
+            {
+              "names": [
+                "--release"
+              ],
+              "summary": "With optimizations"
+            }
+          ],
+          "arguments": [],
+          "hints": [
+            {
+              "name": "filter",
+              "summary": "Only tests whose name contains this",
+              "optional": true
+            }
+          ]
+        },
+        {
+          "name": "check",
+          "summary": "Check for errors without building",
+          "aliases": [
+            "c"
+          ],
+          "arguments": []
+        },
+        {
+          "name": "clippy",
+          "summary": "Lint the code",
+          "arguments": []
+        },
+        {
+          "name": "fmt",
+          "summary": "Format the code",
+          "options": [
+            {
+              "names": [
+                "--check"
+              ],
+              "summary": "Only report what would change"
+            }
+          ],
+          "arguments": []
+        },
+        {
+          "name": "add",
+          "summary": "Add a dependency",
+          "options": [
+            {
+              "names": [
+                "-F",
+                "--features"
+              ],
+              "summary": "Turn features on",
+              "hint": "features"
+            },
+            {
+              "names": [
+                "--dev"
+              ],
+              "summary": "As a dev dependency"
+            }
+          ],
+          "arguments": [],
+          "hints": [
+            {
+              "name": "crate",
+              "summary": "The crate to add, e.g. serde or serde@1",
+              "repeats": true
+            }
+          ]
+        },
+        {
+          "name": "remove",
+          "summary": "Remove a dependency",
+          "aliases": [
+            "rm"
+          ],
+          "arguments": [],
+          "hints": [
+            {
+              "name": "crate",
+              "summary": "The crate to remove",
+              "repeats": true
+            }
+          ]
+        },
+        {
+          "name": "update",
+          "summary": "Update dependencies in the lock file",
+          "arguments": [],
+          "hints": [
+            {
+              "name": "crate",
+              "summary": "Leave out to update all",
+              "optional": true,
+              "repeats": true
+            }
+          ]
+        },
+        {
+          "name": "new",
+          "summary": "Create a new crate",
+          "options": [
+            {
+              "names": [
+                "--lib"
+              ],
+              "summary": "A library"
+            },
+            {
+              "names": [
+                "--bin"
+              ],
+              "summary": "A program"
+            }
+          ],
+          "arguments": [
+            "directories"
+          ],
+          "hints": [
+            {
+              "name": "path",
+              "summary": "Where to create it"
+            }
+          ]
+        },
+        {
+          "name": "init",
+          "summary": "Make this folder a crate",
+          "options": [
+            {
+              "names": [
+                "--lib"
+              ],
+              "summary": "A library"
+            },
+            {
+              "names": [
+                "--bin"
+              ],
+              "summary": "A program"
+            }
+          ],
+          "arguments": []
+        },
+        {
+          "name": "install",
+          "summary": "Install a program",
+          "options": [
+            {
+              "names": [
+                "--path"
+              ],
+              "summary": "From a folder",
+              "argument": "directories",
+              "hint": "folder"
+            }
+          ],
+          "arguments": [],
+          "hints": [
+            {
+              "name": "crate",
+              "summary": "The crate to install",
+              "optional": true,
+              "repeats": true
+            }
+          ]
+        },
+        {
+          "name": "doc",
+          "summary": "Build the documentation",
+          "options": [
+            {
+              "names": [
+                "--open"
+              ],
+              "summary": "Open it in the browser"
+            }
+          ],
+          "arguments": []
+        },
+        {
+          "name": "clean",
+          "summary": "Remove build output",
+          "arguments": []
+        },
+        {
+          "name": "publish",
+          "summary": "Upload the crate to crates.io",
+          "options": [
+            {
+              "names": [
+                "--dry-run"
+              ],
+              "summary": "Check without uploading"
+            }
+          ],
+          "arguments": []
+        }
+      ]
+    }
+  ]
+}
