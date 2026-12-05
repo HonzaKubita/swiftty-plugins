@@ -31,7 +31,7 @@
       "summary": "Folder and exit status pills, completion for cd and other built-ins.",
       "symbol": "terminal",
       "file": "plugins/core.js",
-      "sha256": "a73244841e492cc9b0cebadcc6340044d04b4ebfefb1d97f4bff6882afae6c03"
+      "sha256": "7d615c5991652bb139d129b4f9d9077410d29eb3623f936be65c3f6a4c7e9e4a"
     },
     {
       "id": "docker",
