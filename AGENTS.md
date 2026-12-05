@@ -98,10 +98,10 @@ An option:
 
 ### Hints: what each argument is
 
-Hints do not change what completes. They are shown under the prompt while the argument is typed, like the
-parameter names an editor shows for a function:
-
-    git switch ‹branch›   The branch to switch to
+Hints do not change what completes. Swiftty shows the command under the prompt as a row of chips, one per
+hint: arguments already typed show their value, the one being typed is highlighted with its `summary` beside
+the row, and the ones to come are outlined (dashed when `optional`). So the `name` is a chip's label and
+must be short, and the `summary` is read at a glance.
 
 `hints` is a list in the order the arguments are typed. Each is:
 
@@ -111,6 +111,7 @@ parameter names an editor shows for a function:
 | `summary` | One short phrase about what goes there, with a useful example or the default if there is one: `"The image to run, e.g. ubuntu:24.04"`. No full stop at the end. |
 | `optional` | `true` when the argument can be left out. Say in the summary what happens then. |
 | `repeats` | `true` when it takes any number of values. Only the last hint can repeat. |
+| `symbol` | Optional SF Symbol for the chip's icon. Usually leave it out: Swiftty picks a fitting one for names containing `url`, `folder`, `path`, `file`, `branch`, `commit`, `remote`, `host`, `message`, `environment`, `package`, `image`, `container`, `service`, `command`, `target`, `count`, `port`, `name` or `tag`. Prefer one of those words in `name` over setting a symbol. |
 
 A hint can also be just a string, which is its name.
 

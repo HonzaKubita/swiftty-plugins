@@ -58,9 +58,9 @@ def check_hint(hint, where):
     if isinstance(hint, str):
         return
     if not isinstance(hint, dict) or not isinstance(hint.get("name"), str) or not hint["name"]:
-        problem(where, 'a hint is "name" or { "name": …, "summary": …, "optional": …, "repeats": … }')
+        problem(where, 'a hint is "name" or { "name": …, "summary": …, "optional": …, "repeats": …, "symbol": … }')
         return
-    known(hint, {"name", "summary", "optional", "repeats"}, where)
+    known(hint, {"name", "summary", "optional", "repeats", "symbol"}, where)
     for flag in ("optional", "repeats"):
         if flag in hint and not isinstance(hint[flag], bool):
             problem(where, f'"{flag}" is true or false')
