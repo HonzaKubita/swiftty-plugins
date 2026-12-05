@@ -15,22 +15,23 @@ function crateName(toml) {
   return null;
 }
 
+async function look(tab) {
+  const toml = await tab.read("Cargo.toml");
+  const crate = toml && crateName(toml);
+  if (!crate) return tab.setPills([]);
+  tab.setPills([{ id: "crate", symbol: "shippingbox.fill", text: crate, tint: "orange", help: `Rust crate ${crate}` }]);
+}
+
 swiftty.plugin({
   id: "cargo",
   name: "Cargo",
   summary: "Shows the Rust crate a folder holds, with completions for cargo.",
   symbol: "shippingbox.fill",
 
-  async state(tab) {
-    const toml = await tab.read("Cargo.toml");
-    const crate = toml && crateName(toml);
-    return crate ? { crate } : null;
-  },
-
-  pills(tab, state) {
-    if (!state) return [];
-    return [{ id: "crate", symbol: "shippingbox.fill", text: state.crate, tint: "orange",
-              help: `Rust crate ${state.crate}` }];
+  // Every time a tab waits for a command: the tab may be in another folder, and the
+  // command may have made or changed Cargo.toml.
+  activate() {
+    swiftty.on("prompt", look);
   },
 
   commands: [

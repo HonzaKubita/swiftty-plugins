@@ -4,10 +4,12 @@
     scripts/validate.py            check the plugins and that index.json matches them
     scripts/validate.py --write    also rewrite index.json from the plugins
 
-Needs Python 3. With Node.js on the PATH each plugin is also loaded and its commands, options,
-sources and hints are checked; without it only the file's text is checked, and a note says so.
+Needs Python 3. With Node.js on the PATH each plugin is also loaded, its commands, options,
+sources and hints are checked, and its handlers are run once in a tab where nothing is going on;
+without it only the file's text is checked, and a note says so.
 Exits 1 and prints every problem when something is wrong.
 """
+import hashlib
 import json
 import pathlib
 import re
@@ -17,11 +19,12 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAME = re.compile(r"^[a-z0-9_-]+$")
-BUILT_IN = {"core", "git", "conda"}
 META = ("id", "name", "summary", "symbol")
 CALL = re.compile(r"\bswiftty\s*\.\s*plugin\s*\(")
 # `  name: "Homebrew",` on a line of its own, as the index needs it.
 META_LINE = re.compile(r"""^[ \t]*(id|name|summary|symbol)[ \t]*:[ \t]*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')[ \t]*,?[ \t]*$""", re.M)
+# `  async state(tab) {` or `  pills: function…` at the plugin's own level (two spaces in).
+OLD = re.compile(r"^ {2}(?:async[ \t]+)?(state|pills)[ \t]*(?:\(|:)", re.M)
 problems = []
 
 
@@ -55,6 +58,8 @@ def check_text(path):
         problem(where, "the file never calls swiftty.plugin({ … })" if not calls
                 else f"swiftty.plugin is called {len(calls)} times; a file is one plugin")
         return None
+    for old in OLD.finditer(source, calls[0].end()):
+        problem(where, f'"{old.group(1)}" is how plugins worked before events: subscribe in activate() and call tab.setPills() instead')
     meta = {}
     for found in META_LINE.finditer(source, calls[0].end()):
         try:
@@ -69,10 +74,9 @@ def check_text(path):
         return None
     if not NAME.match(plugin_id):
         problem(where, '"id" must be lowercase letters, digits, - or _')
-    if plugin_id in BUILT_IN:
-        problem(where, f'"{plugin_id}" is the id of a plugin built into Swiftty')
     if path.stem != plugin_id:
         problem(where, f"the file must be called {plugin_id}.js, after its id")
+    meta["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     return meta if all(meta.get(key) for key in META) else None
 
 
@@ -82,23 +86,40 @@ LOADER = r"""
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const TINTS = ["accent", "red", "orange", "yellow", "green", "blue", "purple"];
 const KINDS = ["command", "subcommand", "option", "file", "folder", "branch", "environment", "value"];
+const EVENTS = ["tabOpened", "tabClosed", "prompt", "directoryChanged", "environmentChanged", "commandStarted", "commandFinished"];
+const DETAILS = { directoryChanged: { from: "/" }, commandStarted: { command: "true" },
+                  commandFinished: { command: "true", exitCode: 0, seconds: 0 } };
 const isObject = v => v !== null && typeof v === "object" && !Array.isArray(v);
 const isText = v => typeof v === "string" && v !== "";
 
-function check(file) {
+async function check(file) {
   const problems = [], problem = (where, what) => { problems.push(where ? `${where}: ${what}` : what); };
   const known = (object, allowed, where) => {
     for (const key of Object.keys(object)) {
       if (!allowed.includes(key)) problem(where, `unknown key "${key}" (allowed: ${allowed.join(", ")})`);
     }
   };
-  const definitions = [];
+  const definitions = [], handlers = [];
+  let activating = false, timers = 0;
   const swiftty = {
     plugin: definition => { definitions.push(definition); },
+    on: (event, handler) => {
+      if (!activating) problem("", "swiftty.on is called before activate(): subscribe in activate()");
+      if (!EVENTS.includes(event)) problem("", `unknown event "${event}" (one of ${EVENTS.join(", ")})`);
+      else if (typeof handler !== "function") problem("", `the handler for "${event}" must be a function`);
+      else handlers.push([event, handler]);
+      return () => {};
+    },
+    tabs: [],
+    fetch: async () => ({ ok: false, status: 0, text: "", error: "not while validating", json: () => null }),
+    storage: { get: (key, fallback) => (fallback === undefined ? null : fallback), set() {} },
     lines: text => String(text == null ? "" : text).split("\n").map(line => line.trim()).filter(Boolean),
   };
+  const quiet = () => {};
+  const globals = { swiftty, console: { log: quiet, info: quiet, warn: quiet, error: quiet, debug: quiet },
+                    setTimeout: () => ++timers, setInterval: () => ++timers, clearTimeout: quiet, clearInterval: quiet };
   try {
-    vm.runInNewContext(fs.readFileSync(file, "utf8"), { swiftty, console: { log() {} } }, { filename: path.basename(file), timeout: 2000 });
+    vm.runInNewContext(fs.readFileSync(file, "utf8"), globals, { filename: path.basename(file), timeout: 2000 });
   } catch (error) {
     const at = new RegExp(path.basename(file).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ":(\\d+)").exec(String(error.stack || ""));
     return { problems: [`doesn't load: ${error.message}${at ? ` (line ${at[1]})` : ""}`] };
@@ -108,14 +129,15 @@ function check(file) {
   }
   const plugin = definitions[0];
   if (!isObject(plugin)) return { problems: ["swiftty.plugin takes an object"] };
-  known(plugin, ["id", "name", "summary", "symbol", "state", "pills", "commands"], "");
+  for (const old of ["state", "pills"]) {
+    if (old in plugin) problem("", `"${old}" is how plugins worked before events: subscribe in activate() and call tab.setPills() instead`);
+  }
+  known(plugin, ["id", "name", "summary", "symbol", "order", "commands", "activate", "deactivate", "state", "pills"], "");
   for (const key of ["id", "name", "summary", "symbol"]) if (!isText(plugin[key])) problem("", `"${key}" is needed, as a string`);
-  for (const key of ["state", "pills"]) {
+  for (const key of ["activate", "deactivate"]) {
     if (key in plugin && typeof plugin[key] !== "function") problem("", `"${key}" must be a function`);
   }
-  if (typeof plugin.pills === "function" && plugin.pills.constructor.name === "AsyncFunction") {
-    problem("", '"pills" can\'t be async: gather what it needs in "state"');
-  }
+  if ("order" in plugin && !(typeof plugin.order === "number" && isFinite(plugin.order))) problem("", '"order" is a number');
 
   function source(value, where) {
     if (typeof value === "string") {
@@ -191,33 +213,53 @@ function check(file) {
   if ("commands" in plugin && !Array.isArray(plugin.commands)) problem("", '"commands" must be a list');
   else (plugin.commands || []).forEach(spec => command(spec, "command"));
 
-  // The pills of a tab where nothing is going on: there should be none, and making them may not fail.
-  if (typeof plugin.pills === "function") {
-    const tab = { cwd: "/", home: "/", env: {}, lastExit: null, isLocal: true, host: "This Mac",
-                  resolve: p => p, abbreviate: p => p };
+  // Switch it on and let every handler run once in a tab where nothing is going on: an empty
+  // folder, no variables, no programs. None may fail, and what they show must be pills.
+  if (typeof plugin.activate === "function") {
     try {
-      const pills = plugin.pills(tab, null);
-      if (!Array.isArray(pills)) problem("pills", "must return a list, also when the state is null");
-      else {
-        pills.forEach((pill, i) => {
-          if (!isObject(pill)) { problem(`pill ${i + 1}`, "a pill is { text, symbol, tint, help, id, shrinks }"); return; }
-          known(pill, ["text", "symbol", "tint", "help", "id", "shrinks"], `pill ${i + 1}`);
-          if ("tint" in pill && !TINTS.includes(pill.tint)) problem(`pill ${i + 1}`, `unknown tint "${pill.tint}"`);
-        });
-        if (pills.some(pill => isObject(pill) && pill.text)) {
-          problem("pills", "a pill shows with no state and no variables set; a pill that is always there is noise");
-        }
-      }
+      activating = true;
+      plugin.activate();
     } catch (error) {
-      problem("pills", `fails when the state is null: ${error.message}`);
+      problem("activate", `fails: ${error.message}`);
+    }
+    const tab = {
+      id: "validate", cwd: "/nowhere", home: "/nowhere", env: {}, lastExit: null, isLocal: true, host: "This Mac",
+      run: async () => ({ ok: false, code: 127, out: "", text: "", lines: [] }),
+      read: async () => null, write: async () => false, list: async () => [],
+      resolve: p => p, abbreviate: p => p, insert() {}, submit: () => false,
+      setPills(pills) {
+        if (!Array.isArray(pills)) { problem("setPills", "takes a list of pills ([] for none)"); return; }
+        pills.forEach((pill, i) => {
+          const here = `pill ${i + 1}`;
+          if (!isObject(pill)) { problem(here, "a pill is { text, symbol, tint, help, id, shrinks }"); return; }
+          known(pill, ["text", "symbol", "tint", "help", "id", "shrinks"], here);
+          if ("text" in pill && typeof pill.text !== "string") problem(here, '"text" is a string');
+          if ("tint" in pill && !TINTS.includes(pill.tint)) problem(here, `unknown tint "${pill.tint}"`);
+        });
+      },
+    };
+    swiftty.tabs.push(tab);
+    for (const [event, handler] of handlers) {
+      try {
+        await Promise.race([handler(tab, DETAILS[event] || {}),
+                            new Promise((_, no) => { const t = setTimeout(() => no(new Error("still running after 2 seconds")), 2000); t.unref(); })]);
+      } catch (error) {
+        problem(`"${event}" handler`, `fails in a tab where nothing is going on: ${error && error.message}`);
+      }
+    }
+    if (typeof plugin.deactivate === "function") {
+      try { plugin.deactivate(); } catch (error) { problem("deactivate", `fails: ${error.message}`); }
     }
   }
   return { problems, meta: { id: plugin.id, name: plugin.name, summary: plugin.summary, symbol: plugin.symbol } };
 }
 
-const results = {};
-for (const file of process.argv.slice(1)) results[path.basename(file)] = check(file);
-process.stdout.write(JSON.stringify(results));
+(async () => {
+  const results = {};
+  for (const file of process.argv.slice(1)) results[path.basename(file)] = await check(file);
+  process.stdout.write(JSON.stringify(results));
+  process.exit(0);
+})();
 """
 
 
@@ -251,7 +293,8 @@ def main():
     loaded = check_loaded(paths, metas)
     plugins = [meta for meta in metas.values() if meta]
     index = {"version": 1, "plugins": [
-        {"id": p["id"], "name": p["name"], "summary": p["summary"], "symbol": p["symbol"], "file": f'plugins/{p["id"]}.js'}
+        {"id": p["id"], "name": p["name"], "summary": p["summary"], "symbol": p["symbol"], "file": f'plugins/{p["id"]}.js',
+         "sha256": p["sha256"]}
         for p in plugins]}
     text = json.dumps(index, indent=2, ensure_ascii=False) + "\n"
     target = ROOT / "index.json"
@@ -260,7 +303,7 @@ def main():
     elif not target.exists() or target.read_text(encoding="utf-8") != text:
         problem("index.json", "out of date: run scripts/validate.py --write")
     if problems:
-        print("\n".join(problems))
+        print("\n".join(dict.fromkeys(problems)))
         sys.exit(1)
     if not loaded:
         print("Node.js isn't installed: the plugins were not loaded, only their text was checked.")

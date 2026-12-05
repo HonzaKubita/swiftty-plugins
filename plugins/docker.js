@@ -4,23 +4,24 @@
 // The names a Compose file can have, in the order docker looks for them.
 const composeFiles = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
 
+// Which Compose file the folder has. One look at the folder; docker itself is never asked.
+async function look(tab) {
+  const here = (await tab.list(".")).filter(entry => !entry.isFolder).map(entry => entry.name);
+  const compose = composeFiles.find(name => here.includes(name));
+  if (!compose) return tab.setPills([]);
+  tab.setPills([{ id: "compose", symbol: "cube.box", text: "compose", tint: "blue", help: `This folder has ${compose}` }]);
+}
+
 swiftty.plugin({
   id: "docker",
   name: "Docker",
   summary: "Completions and argument hints for docker, and a pill in folders with a Compose file.",
   symbol: "cube.box",
 
-  // Which Compose file the folder has. One look at the folder; docker itself is never asked.
-  async state(tab) {
-    const here = (await tab.list(".")).filter(entry => !entry.isFolder).map(entry => entry.name);
-    const compose = composeFiles.find(name => here.includes(name));
-    return compose ? { compose } : null;
-  },
-
-  pills(tab, state) {
-    if (!state) return [];
-    return [{ id: "compose", symbol: "cube.box", text: "compose", tint: "blue",
-              help: `This folder has ${state.compose}` }];
+  // Every time a tab waits for a command: the tab may be in another folder, and the
+  // command may have made or removed a Compose file.
+  activate() {
+    swiftty.on("prompt", look);
   },
 
   commands: [

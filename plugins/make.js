@@ -11,7 +11,8 @@ function targetsIn(makefile) {
   return [...names].sort();
 }
 
-const targets = { symbol: "hammer", values: ({ state }) => (state && state.targets) || [] };
+// What the plugin keeps on each tab (tab.targets): the targets of the folder's Makefile.
+const targets = { symbol: "hammer", values: ({ tab }) => tab.targets || [] };
 
 swiftty.plugin({
   id: "make",
@@ -19,9 +20,13 @@ swiftty.plugin({
   summary: "Completes the targets of the Makefile in the folder.",
   symbol: "hammer",
 
-  async state(tab) {
-    const makefile = await tab.read("Makefile");
-    return makefile ? { targets: targetsIn(makefile) } : null;
+  // Every time a tab waits for a command: the tab may be in another folder, and the
+  // command may have edited the Makefile. The list is then there when completion opens.
+  activate() {
+    swiftty.on("prompt", async tab => {
+      const makefile = await tab.read("Makefile");
+      tab.targets = makefile ? targetsIn(makefile) : [];
+    });
   },
 
   commands: [

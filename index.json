@@ -6,42 +6,72 @@
       "name": "Homebrew",
       "summary": "Completions and argument hints for brew.",
       "symbol": "mug",
-      "file": "plugins/brew.js"
+      "file": "plugins/brew.js",
+      "sha256": "1e6ea3ba40741b309776403986b2514dcc1ffad9687f1611d12f236349851835"
     },
     {
       "id": "cargo",
       "name": "Cargo",
       "summary": "Shows the Rust crate a folder holds, with completions for cargo.",
       "symbol": "shippingbox.fill",
-      "file": "plugins/cargo.js"
+      "file": "plugins/cargo.js",
+      "sha256": "c3f22557ca937c283accde44c0a9601006076b06cdb80d473c02324a4637a330"
+    },
+    {
+      "id": "conda",
+      "name": "Conda",
+      "summary": "Shows the active conda environment and completes conda and mamba commands and environment names.",
+      "symbol": "shippingbox",
+      "file": "plugins/conda.js",
+      "sha256": "46aa42edbbae413d6a02c60a28c7645b4195d7d69bde2fbb898c2ea732537452"
+    },
+    {
+      "id": "core",
+      "name": "Shell",
+      "summary": "Folder and exit status pills, completion for cd and other built-ins.",
+      "symbol": "terminal",
+      "file": "plugins/core.js",
+      "sha256": "a73244841e492cc9b0cebadcc6340044d04b4ebfefb1d97f4bff6882afae6c03"
     },
     {
       "id": "docker",
       "name": "Docker",
       "summary": "Completions and argument hints for docker, and a pill in folders with a Compose file.",
       "symbol": "cube.box",
-      "file": "plugins/docker.js"
+      "file": "plugins/docker.js",
+      "sha256": "787091fadd8204e348b86f69de3718d52169ba1c234553f76e2a6def332f2952"
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "summary": "Shows the current branch and completes git commands, branches and remotes.",
+      "symbol": "arrow.triangle.branch",
+      "file": "plugins/git.js",
+      "sha256": "d1c3f5dfb8cd659df6de8c81b334f5e7553839857181fc4f6b6c8a0ab415d2fa"
     },
     {
       "id": "make",
       "name": "make",
       "summary": "Completes the targets of the Makefile in the folder.",
       "symbol": "hammer",
-      "file": "plugins/make.js"
+      "file": "plugins/make.js",
+      "sha256": "4fc11ba72172ad46cfb6f7b94ef6dcd7ae77aa61361de8a379f139cedc7ddb28"
     },
     {
       "id": "npm",
       "name": "npm",
       "summary": "Shows the package a folder holds and completes its scripts.",
       "symbol": "shippingbox",
-      "file": "plugins/npm.js"
+      "file": "plugins/npm.js",
+      "sha256": "4b45539a3eddb349a0987a229d7e487fab312ba9908054e29d6a473eb07e15f3"
     },
     {
       "id": "venv",
       "name": "Python venv",
       "summary": "Shows the active Python virtual environment.",
       "symbol": "leaf",
-      "file": "plugins/venv.js"
+      "file": "plugins/venv.js",
+      "sha256": "08fe8a90be02a6c07b77db4ceda42414c6d81135a311fcb785289a84434b2e1f"
     }
   ]
 }

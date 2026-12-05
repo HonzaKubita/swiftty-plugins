@@ -1,7 +1,23 @@
 // npm: a pill with the package in the folder, and completion for npm with the package's
 // scripts.
 
-const scripts = { symbol: "play", values: ({ state }) => Object.keys((state && state.scripts) || {}) };
+// What the plugin keeps on each tab (tab.scripts): the scripts in the folder's package.json.
+const scripts = { symbol: "play", values: ({ tab }) => Object.keys(tab.scripts || {}) };
+
+// The name and scripts in package.json. Null where there is none, or it can't be read.
+async function project(tab) {
+  const text = await tab.read("package.json");
+  if (!text) return null;
+  try {
+    const found = JSON.parse(text);
+    const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
+    if (!isObject(found)) return null;
+    return { name: typeof found.name === "string" ? found.name : "",
+             scripts: isObject(found.scripts) ? found.scripts : {} };
+  } catch (error) {
+    return null;
+  }
+}
 
 swiftty.plugin({
   id: "npm",
@@ -9,24 +25,15 @@ swiftty.plugin({
   summary: "Shows the package a folder holds and completes its scripts.",
   symbol: "shippingbox",
 
-  // The name and scripts in package.json. Nothing where there is none, or it can't be read.
-  async state(tab) {
-    const text = await tab.read("package.json");
-    if (!text) return null;
-    try {
-      const project = JSON.parse(text);
-      const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
-      if (!isObject(project)) return null;
-      return { name: typeof project.name === "string" ? project.name : "",
-               scripts: isObject(project.scripts) ? project.scripts : {} };
-    } catch (error) {
-      return null;
-    }
-  },
-
-  pills(tab, state) {
-    if (!state || !state.name) return [];
-    return [{ id: "package", symbol: "shippingbox", text: state.name, tint: "red", help: `npm package ${state.name}` }];
+  // Every time a tab waits for a command: the tab may be in another folder, and the
+  // command may have made or changed package.json.
+  activate() {
+    swiftty.on("prompt", async tab => {
+      const found = await project(tab);
+      tab.scripts = found ? found.scripts : {};
+      if (!found || !found.name) return tab.setPills([]);
+      tab.setPills([{ id: "package", symbol: "shippingbox", text: found.name, tint: "red", help: `npm package ${found.name}` }]);
+    });
   },
 
   commands: [
