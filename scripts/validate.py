@@ -232,7 +232,7 @@ async function check(file) {
         pills.forEach((pill, i) => {
           const here = `pill ${i + 1}`;
           if (!isObject(pill)) { problem(here, "a pill is { text, symbol, tint, help, id, shrinks }"); return; }
-          known(pill, ["text", "symbol", "tint", "help", "id", "shrinks"], here);
+          known(pill, ["text", "symbol", "tint", "help", "id", "shrinks", "run"], here);
           if ("text" in pill && typeof pill.text !== "string") problem(here, '"text" is a string');
           if ("tint" in pill && !TINTS.includes(pill.tint)) problem(here, `unknown tint "${pill.tint}"`);
         });

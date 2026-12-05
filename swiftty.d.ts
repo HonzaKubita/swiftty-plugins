@@ -89,6 +89,11 @@ declare namespace Swiftty {
     id?: string;
     /** True for a pill that should give way first when space runs out. */
     shrinks?: boolean;
+    /**
+     * A command line a click on the pill runs in its tab, as if it was typed (without
+     * touching what is in the command line). `"browse"` opens the file browser.
+     */
+    run?: string;
   }
 
   /**

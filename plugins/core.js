@@ -5,8 +5,9 @@
 function show(tab) {
   const pills = [];
   if (tab.cwd) {
-    // The folder gives way first when space runs out.
-    pills.push({ id: "cwd", symbol: "folder", text: tab.abbreviate(tab.cwd), help: tab.cwd, shrinks: true });
+    // The folder gives way first when space runs out. A click on it opens the file browser.
+    pills.push({ id: "cwd", symbol: "folder", text: tab.abbreviate(tab.cwd), help: `${tab.cwd} — click to browse`,
+                 shrinks: true, run: "browse" });
   }
   if (tab.lastExit) {
     pills.push({ id: "exit", symbol: "xmark.circle", text: `exit ${tab.lastExit}`, tint: "red",
@@ -41,6 +42,8 @@ swiftty.plugin({
       hints: [{ name: "name", summary: "The alias to remove", repeats: true }] },
     { name: "edit", summary: "Open a file in Swiftty's editor", arguments: ["files"],
       hints: [{ name: "file", summary: "The file to edit; one that isn't there yet is made when you save" }] },
+    { name: "browse", summary: "Browse a folder's files", arguments: ["directories"],
+      hints: [{ name: "folder", summary: "The folder to browse; leave out for this one", optional: true }] },
     { name: "view", summary: "Show a file in Swiftty's viewer", arguments: ["files"],
       hints: [{ name: "file", summary: "An image, a film, a PDF, a Markdown file: what Quick Look can show" }] },
     { name: "pushd", summary: "Change folder, remembering this one", arguments: ["directories"] },
