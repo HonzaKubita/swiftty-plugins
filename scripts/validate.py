@@ -129,8 +129,13 @@ def check_plugin(path):
         if "tint" in pill and pill["tint"] not in TINTS:
             problem(here, f'unknown tint "{pill["tint"]}"')
         used = re.findall(r"\{([^}]*)\}", pill["text"] + pill.get("help", "")) + ([pill["when"]] if "when" in pill else [])
+        if not used:
+            problem(here, 'a pill must depend on something: use {probe} or {$VARIABLE} in "text", or add "when"')
         for name in used:
-            if "." not in name and name not in plugin.get("probes", {}):
+            if name.startswith("$"):
+                if not re.match(r"^\$[A-Za-z_][A-Za-z0-9_]*$", name):
+                    problem(here, f'"{name}" is not a variable name')
+            elif "." not in name and name not in plugin.get("probes", {}):
                 problem(here, f'no probe called "{name}" in this plugin')
     for command in plugin.get("commands", []):
         check_command(command, plugin, f"{where} command")

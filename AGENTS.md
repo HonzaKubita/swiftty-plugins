@@ -148,14 +148,18 @@ Then run it in a folder without those files and check it prints nothing.
 
 | Key | Meaning |
 | --- | --- |
-| `text` | What the pill says. `{name}` is replaced by the first line the probe `name` printed. If a probe used in `text` printed nothing, the pill is not shown. |
+| `text` | What the pill says. `{name}` is replaced by the first line the probe `name` printed, and `{$NAME}` by the tab's variable `NAME`. If one of them is empty, the pill is not shown. |
 | `symbol` | SF Symbol; the plugin's own when left out. |
 | `tint` | `secondary` (default), `accent`, `red`, `orange`, `yellow`, `green`, `blue` or `purple`. |
-| `help` | Tooltip. May use `{probe}` too. |
-| `when` | A probe name: show the pill only when that probe printed something. Needed when `text` has no `{probe}` in it. |
+| `help` | Tooltip. May use `{probe}` and `{$NAME}` too. |
+| `when` | A probe name, or `$NAME`: show the pill only when that probe printed something, or that variable is set. Needed when `text` has no `{…}` in it. |
 | `id` | Only needed to keep a pill's identity stable when you reorder pills. |
 
-A pill that is always there is noise. Every pill must depend on a probe, through `{probe}` or `when`.
+A pill that is always there is noise. Every pill must depend on a probe or a variable, through `{…}` or `when`.
+
+**Prefer a variable to a probe** when the variable already holds what you want to show: `{$AWS_PROFILE}`,
+`{$KUBECONFIG}`. It costs nothing, while a probe runs after every command. Use a probe when the value has to be
+worked out (read from a file, shortened with `basename`, listed for completion).
 Keep the text short: a name or a version, not a sentence.
 
 ## Writing style
