@@ -40,6 +40,8 @@ swiftty.plugin({
       hints: [{ name: "name='command'", summary: "The short name and what it stands for", repeats: true }] },
     { name: "unalias", summary: "Remove a short name", arguments: [],
       hints: [{ name: "name", summary: "The alias to remove", repeats: true }] },
+    { name: "exit", summary: "Close the tab", arguments: [],
+      options: [{ names: ["--remove-backend"], summary: "On another machine: remove Swiftty's backend from it too" }] },
     { name: "edit", summary: "Open a file in Swiftty's editor", arguments: ["files"],
       hints: [{ name: "file", summary: "The file to edit; one that isn't there yet is made when you save" }] },
     { name: "browse", summary: "Browse a folder's files", arguments: ["directories"],
